@@ -519,6 +519,32 @@ mod tests {
     }
 
     #[test]
+    fn perpetual_check_repetition() {
+        use crate::position::Repetition;
+        // 先手の飛車が王手をくり返し、後手玉が逃げる。同じ局面に戻ったら、王手をかけ続けた先手の負け
+        let mut pos = Position::from_sfen("4k4/9/9/9/9/9/9/9/K4R3 b - 1").unwrap();
+        let cycle = ["4i5i", "5a4a", "5i4i", "4a5a"];
+        for u in cycle.iter() {
+            let m = pos.parse_usi_move(u).unwrap();
+            pos.do_move(m);
+        }
+        // 4 手で元の局面（先手番）に戻った。先手が王手をかけ続けたので、手番の先手から見て Lose
+        assert_eq!(pos.repetition(32), Repetition::Lose);
+        let m = pos.parse_usi_move("4i5i").unwrap();
+        pos.do_move(m);
+        // 後手番の局面も前にあった。後手から見ると相手（先手）の連続王手なので Win
+        assert_eq!(pos.repetition(32), Repetition::Win);
+        // 王手のない千日手は引き分け
+        let mut p2 = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b - 1").unwrap();
+        for u in ["5i4i", "5a4a", "4i5i", "4a5a"].iter() {
+            let m = p2.parse_usi_move(u).unwrap();
+            p2.do_move(m);
+        }
+        assert_eq!(p2.repetition(32), Repetition::Draw);
+        assert_eq!(p2.repetition_count(), 2);
+    }
+
+    #[test]
     fn check_drops_match_gives_check() {
         // 王手になる駒打ちの生成が、全部の駒打ちを gives_check で選んだものと一致するか
         let mut rng = crate::rng::Rng::new(5);

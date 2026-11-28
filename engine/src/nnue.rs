@@ -64,14 +64,30 @@ pub struct Network {
     pub description: String,
 }
 
-/// FNV-1a（64ビット）。ファイルが途中で切れていないかの確認に使う。
-pub fn fnv1a64(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in data {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+/// CRC-32（zlib と同じ多項式 0xEDB88320）。ファイルが途中で切れたり壊れたりしていないかの確認に使う。
+/// Python 側は標準の zlib.crc32 で同じ値を速く計算できる。
+static CRC_TABLE: [u32; 256] = {
+    let mut t = [0u32; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = i as u32;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            k += 1;
+        }
+        t[i] = c;
+        i += 1;
     }
-    h
+    t
+};
+
+pub fn crc32(data: &[u8]) -> u32 {
+    let mut c = 0xFFFF_FFFFu32;
+    for &b in data {
+        c = CRC_TABLE[((c ^ b as u32) & 0xff) as usize] ^ (c >> 8);
+    }
+    c ^ 0xFFFF_FFFF
 }
 
 struct Reader<'a> {
@@ -124,11 +140,11 @@ impl Network {
     }
 
     pub fn from_bytes(buf: &[u8]) -> Result<Network, String> {
-        if buf.len() < 8 + 8 || &buf[0..8] != MAGIC {
-            return Err("先頭の印が違います（この エンジン用の評価関数ファイルではありません）".into());
+        if buf.len() < 8 + 4 || &buf[0..8] != MAGIC {
+            return Err("先頭の印が違います（このエンジン用の評価関数ファイルではありません）".into());
         }
-        let body = &buf[..buf.len() - 8];
-        let stored = u64::from_le_bytes(buf[buf.len() - 8..].try_into().unwrap());
+        let body = &buf[..buf.len() - 4];
+        let stored = u32::from_le_bytes(buf[buf.len() - 4..].try_into().unwrap());
         let mut r = Reader { buf: body, pos: 8 };
         let version = r.u32()?;
         if version != FORMAT_VERSION {
@@ -156,9 +172,9 @@ impl Network {
             + L2_OUT * 4 + L2_OUT * L1_OUT
             + 4 + L2_OUT * 4;
         if body.len() != expect_len {
-            return Err(format!("ファイルの大きさが違います（{} バイト、期待 {} バイト）", buf.len(), expect_len + 8));
+            return Err(format!("ファイルの大きさが違います（{} バイト、期待 {} バイト）", buf.len(), expect_len + 4));
         }
-        if fnv1a64(body) != stored {
+        if crc32(body) != stored {
             return Err("チェックサムが合いません（ファイルが壊れています）".into());
         }
         let ft_bias = r.i16s(FT_OUT)?;
@@ -195,7 +211,7 @@ impl Network {
         self.l2_weight.iter().for_each(|v| b.push(*v as u8));
         b.extend_from_slice(&self.out_bias.to_le_bytes());
         self.out_weight.iter().for_each(|v| b.extend_from_slice(&v.to_le_bytes()));
-        let h = fnv1a64(&b);
+        let h = crc32(&b);
         b.extend_from_slice(&h.to_le_bytes());
         b
     }
@@ -496,6 +512,12 @@ mod tests {
             let f = pos.flipped();
             assert_eq!(ev.evaluate_full(&pos), ev.evaluate_full(&f), "{}", pos.sfen());
         }
+    }
+
+    #[test]
+    fn crc32_matches_zlib() {
+        // zlib.crc32(b"123456789") = 0xCBF43926（CRC-32 の標準の確認値）
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
     }
 
     #[test]

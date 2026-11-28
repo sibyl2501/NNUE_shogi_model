@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shogi-nnue"
+version = "0.1.0"
+description = "HalfKP NNUE 評価関数の学習（棋譜の変換・学習・整数化・対局での確認）"
+license = { text = "GPL-3.0-or-later" }
+requires-python = ">=3.10"
+# 画面部品（PySide6）には依存させない。Colab でもそのまま動かすため。
+dependencies = ["numpy>=1.24", "cshogi>=0.8"]
+
+[project.optional-dependencies]
+train = ["torch>=2.1"]
+test = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
