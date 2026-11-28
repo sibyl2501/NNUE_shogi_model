@@ -1,0 +1,4 @@
+# このマシンの CPU 命令（Apple Silicon なら NEON の拡張命令）を使ってよいとコンパイラに伝える。
+# NNUE の整数の一括計算（自動ベクトル化）が速くなる。作った実行ファイルは他の CPU では動かないことがある。
+[build]
+rustflags = ["-C", "target-cpu=native"]

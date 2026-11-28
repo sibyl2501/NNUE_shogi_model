@@ -1,0 +1,17 @@
+# Rust のビルド結果
+engine/target/
+# 学習用の局面ファイル・学習の途中経過（大きいので Git には入れない）
+data/
+runs/
+*.bin
+!tests/fixtures/*.bin
+# 評価関数ファイルも大きい（約64MB）ので入れない。models/nnue/ の README だけ入れる
+models/nnue/*
+!models/nnue/README.md
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+# Colab・ノートブックの一時ファイル
+.ipynb_checkpoints/

@@ -1,0 +1,25 @@
+[package]
+name = "shogi-nnue-engine"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "HalfKP NNUE 評価関数と αβ 探索を組み合わせた USI 将棋エンジン"
+
+# 外部クレートは使わない。ビルドが `cargo build --release` だけで終わり（N-10）、
+# Colab や別の Mac でも同じものが作れるようにするため。
+[dependencies]
+
+[[bin]]
+name = "shogi-nnue-engine"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+debug = false
+
+# テストも最適化して動かす（perft や対称性テストは最適化なしだと遅すぎる）
+[profile.test]
+opt-level = 3
