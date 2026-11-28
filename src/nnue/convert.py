@@ -28,6 +28,7 @@ import argparse
 import csv
 import hashlib
 import json
+import multiprocessing
 import os
 import sys
 import time
@@ -207,7 +208,8 @@ def main(argv=None):
         exw.writerow(["game", "reason"])
         # 結果は入力の順に受け取る（重複を除く順番を毎回同じにして、結果を再現できるようにする）
         if args.workers > 1:
-            pool = ProcessPoolExecutor(max_workers=args.workers)
+            # spawn にそろえる（Mac の既定と同じ。fork はスレッドのあるプロセスで固まることがある）
+            pool = ProcessPoolExecutor(max_workers=args.workers, mp_context=multiprocessing.get_context("spawn"))
             results = pool.map(process_file, tasks, chunksize=16)
         else:
             pool = None

@@ -1,0 +1,23 @@
+#!/bin/bash
+# NNUE 将棋エンジンの起動用。
+# この .app は「隣のフォルダにあるアプリを起動するだけ」の入れ物で、中身は持っていない。
+# エンジン（engine/）・モデル（models/nnue/）・データ（data/nnue/）は、この .app と同じフォルダに
+# 普通のフォルダとして置いてある（Finder でそのまま見られる）。
+
+APP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+cd "$APP_DIR" || exit 1
+mkdir -p logs
+
+PY=""
+for c in "$APP_DIR/.venv/bin/python3" /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do
+  if [ -x "$c" ]; then PY="$c"; break; fi
+done
+
+if [ -z "$PY" ] || ! "$PY" -c "import PySide6, cshogi, numpy" >/dev/null 2>&1; then
+  osascript -e 'display dialog "最初に、このフォルダにある Setup.command をダブルクリックして準備してください。" buttons {"OK"} default button 1 with title "NNUE 将棋エンジン"'
+  exit 1
+fi
+
+export PYTHONPATH="$APP_DIR/src"
+echo "=== $(date) 起動 ===" >> "$APP_DIR/logs/app.log"
+exec "$PY" -m shogi_app >> "$APP_DIR/logs/app.log" 2>&1

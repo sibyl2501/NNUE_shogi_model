@@ -1,0 +1,65 @@
+#!/bin/bash
+# NNUE 将棋エンジンの準備（最初に 1 回だけ。コードを更新したときももう一度実行してよい）
+#  1. Python の作業用の環境（.venv）を、このフォルダの中に作る
+#  2. 画面の部品（PySide6）・cshogi・numpy を入れる
+#  3. Rust がなければ入れてよいか聞く
+#  4. エンジン（Rust）をビルドする
+cd "$(dirname "$0")" || exit 1
+echo "=== NNUE 将棋エンジン：準備 ==="
+echo "フォルダ：$(pwd)"
+echo
+
+finish() { echo; read -r -p "Enter キーで閉じます" _; exit "$1"; }
+
+# --- 1. Python ---
+PY=""
+for c in /opt/homebrew/bin/python3 /usr/local/bin/python3 /Library/Frameworks/Python.framework/Versions/Current/bin/python3 /usr/bin/python3; do
+  if [ -x "$c" ] && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then PY="$c"; break; fi
+done
+if [ -z "$PY" ]; then
+  echo "Python 3.9 以上が見つかりません。"
+  echo "https://www.python.org/downloads/ から入れてから、もう一度これを実行してください。"
+  finish 1
+fi
+echo "Python：$PY（$("$PY" --version)）"
+if [ ! -x .venv/bin/python3 ]; then
+  "$PY" -m venv .venv || { echo "作業用の環境を作れませんでした"; finish 1; }
+fi
+.venv/bin/python3 -m pip install --upgrade pip >/dev/null
+echo "部品を入れています（初回は数分かかります）…"
+.venv/bin/python3 -m pip install -e ".[app]" || { echo "部品を入れられませんでした"; finish 1; }
+
+# --- 2. Rust ---
+CARGO=""
+for c in "$HOME/.cargo/bin/cargo" /opt/homebrew/bin/cargo /usr/local/bin/cargo; do
+  if [ -x "$c" ]; then CARGO="$c"; break; fi
+done
+if [ -z "$CARGO" ]; then
+  if ! xcode-select -p >/dev/null 2>&1; then
+    echo "エンジンのビルドに Apple のコマンドラインツールが必要です。いまから入れる画面を出します。"
+    echo "入れ終わったら、もう一度この Setup.command を実行してください。"
+    xcode-select --install
+    finish 1
+  fi
+  echo
+  echo "エンジンのビルドに Rust が必要です（rustup の公式の入れ方で、ホームフォルダの .cargo に入ります）。"
+  read -r -p "いまから入れますか？ [y/N] " ans
+  if [ "$ans" = "y" ] || [ "$ans" = "Y" ]; then
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y || { echo "Rust を入れられませんでした"; finish 1; }
+    CARGO="$HOME/.cargo/bin/cargo"
+  else
+    echo "Rust を入れずに終わります。エンジンなしでは対局・解析ができません。"
+    finish 1
+  fi
+fi
+
+# --- 3. エンジンのビルド ---
+echo "エンジンをビルドしています（初回は 1 分ほど）…"
+(cd engine && "$CARGO" build --release) || { echo "ビルドに失敗しました"; finish 1; }
+./engine/target/release/shogi-nnue-engine bench 6 | tail -1
+
+mkdir -p models/nnue data/nnue kifu logs
+echo
+echo "準備ができました。ShogiNNUE.app をダブルクリックして起動してください。"
+echo "（Colab で学習したい場合だけ：.venv/bin/python3 -m pip install -e \".[train]\" で PyTorch も入ります）"
+finish 0

@@ -7,6 +7,8 @@ cshogi.usi.Engine でも同じことはできるが、
 （評価関数ファイル約64MB の読み込みと置換表の準備に時間がかかるため）。
 """
 
+from __future__ import annotations
+
 import queue
 import subprocess
 import threading
@@ -128,8 +130,10 @@ class UsiEngine:
         self.send("usinewgame")
 
     def go(self, position, nodes=None, depth=None, byoyomi=None, movetime=None, btime=None, wtime=None,
-           binc=None, winc=None, timeout=None):
-        """position は「startpos moves ...」や「sfen ... moves ...」。bestmove を待って結果を返す。"""
+           binc=None, winc=None, timeout=None, on_info=None):
+        """position は「startpos moves ...」や「sfen ... moves ...」。bestmove を待って結果を返す。
+        on_info を渡すと、考えている途中の info を受け取るたびに on_info(parse_info の結果) を呼ぶ
+        （画面に評価値と読み筋を出し続けるため）。"""
         self.send(f"position {position}")
         parts = ["go"]
         for k, v in (("btime", btime), ("wtime", wtime), ("binc", binc), ("winc", winc), ("byoyomi", byoyomi),
@@ -145,6 +149,8 @@ class UsiEngine:
         for line in self._until("bestmove", timeout):
             if line.startswith("info") and not line.startswith("info string"):
                 d = parse_info(line)
+                if on_info is not None:
+                    on_info(d)
                 k = d.get("multipv", 1)
                 if "pv" in d:
                     res.multipv[k] = (d.get("cp"), d.get("mate"), d["pv"])
