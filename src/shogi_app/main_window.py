@@ -11,6 +11,7 @@ from . import models as M
 from . import settings as S
 from .analysis_tab import AnalysisTab
 from .engine_session import EngineSession
+from .macos_fix import unhide_qt_plugins
 from .paths import APP_DIR, ENGINE, ENGINE_DIR, MODELS_DIR, ensure_dirs
 from .play_tab import PlayTab
 from .train_tab import TrainTab
@@ -154,6 +155,7 @@ class MainWindow(QMainWindow):
 
 
 def main(argv=None):
+    unhide_qt_plugins()  # Qt の部品が「隠し」扱いだと起動できない（macos_fix.py）
     app = QApplication(argv if argv is not None else sys.argv)
     app.setApplicationName("NNUE 将棋エンジン")
     w = MainWindow()
