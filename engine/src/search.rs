@@ -9,8 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::eval::Evaluator;
-use crate::material::*;
+use crate::eval::*;
 use crate::movegen::*;
 use crate::position::{Position, Repetition};
 use crate::timeman::{self, Limits};

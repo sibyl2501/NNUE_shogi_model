@@ -5,9 +5,8 @@ data/
 runs/
 *.bin
 !tests/fixtures/*.bin
-# 評価関数ファイルも大きい（約64MB）ので入れない。models/nnue/ の README だけ入れる
-models/nnue/*
-!models/nnue/README.md
+# 評価関数ファイルも大きい（約64MB）ので入れない
+models/
 # Python
 __pycache__/
 *.pyc

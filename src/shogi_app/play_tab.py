@@ -18,7 +18,7 @@ from . import settings as S
 from .board_view import BoardView
 from .engine_session import EngineSession
 from .notation import move_to_ja, pv_to_ja, score_text, win_rate, black_score
-from .paths import KIFU_DIR
+from .settings import KIFU_DIR
 
 SECONDS = [1, 3, 10]
 

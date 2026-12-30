@@ -4,7 +4,6 @@
 pub mod bona;
 pub mod eval;
 pub mod gensfen;
-pub mod material;
 pub mod movegen;
 pub mod nnue;
 pub mod position;

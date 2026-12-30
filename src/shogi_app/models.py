@@ -14,7 +14,7 @@ from pathlib import Path
 
 from nnue import constants as C
 
-from .paths import APP_DIR, MODELS_DIR
+from .settings import APP_DIR, MODELS_DIR
 
 # 重みの部分の大きさ（エンジンの nnue.rs と同じ計算）
 _WEIGHTS = (C.FT_OUT * 2 + C.HALFKP_DIMS * C.FT_OUT * 2 + C.L1_OUT * 4 + C.L1_OUT * C.L1_IN

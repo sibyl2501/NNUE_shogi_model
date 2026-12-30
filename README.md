@@ -86,12 +86,20 @@ Mac（このアプリ）                     Google ドライブ / マイドラ�
 | `engine/` | エンジン本体（Rust）。`src/` の各ファイルの先頭に役割の説明があります |
 | `src/nnue/` | 学習とデータの準備（Python） |
 | `notebooks/` | Colab 用ノートブック |
-| `models/nnue/` | 評価関数ファイル（世代ごと。Git には入れない） |
+| `models/nnue/` | 評価関数ファイル（世代ごと。Git には入れない。フォルダは `Setup.command` かアプリの起動時に作られる） |
 | `data/nnue/` | 学習用の局面ファイル（Git には入れない） |
 | `src/shogi_app/` | デスクトップアプリ（PySide6） |
 | `ShogiNNUE.app`・`Setup.command` | Mac での起動と準備 |
 | `tests/` | Python 側のテスト（エンジンとの照合・アプリの動作を含む）。エンジン単体のテストは `engine/src/` の中 |
 | `docs/` | 設計メモ |
+
+評価関数ファイル（約64MB）の扱い：
+
+- 名前の例：`gen1.bin`（段階2：棋譜の勝敗だけ）、`gen2.bin`（段階3の1世代目）…
+- 中身の説明（学習データの識別子・何周目・確認用の誤差）はファイルの先頭に書いてあり、
+  エンジンに読ませると `info string loaded ... (説明)` と表示されます。
+- 整数化の確認結果は、`<ファイル名>.quant.json` として隣に置かれます。
+- 採用しなかった世代は、ディスクの節約のために消してかまいません（学習の途中状態は Colab 側のドライブに残っています）。
 
 ## 準備
 
@@ -140,7 +148,7 @@ shogi-nnue-engine gensfen --help                   # 教師データ生成（段
 ### 段階1：駒の点数＋探索
 
 評価関数ファイルなしで動かすと段階1のエンジンです。今の方策モデルとの対局は、アプリの比較タブから
-`src/nnue/engine_player.py` の `EnginePlayer` を使って行います（下の「アプリへの組み込み」）。
+`src/nnue/usi_client.py` の `EnginePlayer` を使って行います（下の「アプリへの組み込み」）。
 
 ### 段階2：棋譜の勝敗で学習した NNUE
 
@@ -196,7 +204,7 @@ shogi-nnue-engine gensfen --out data/nnue/selfplay_gen1/g.bin --eval models/nnue
 ## アプリへの組み込み
 
 ```python
-from nnue.engine_player import EnginePlayer
+from nnue.usi_client import EnginePlayer
 player = EnginePlayer(eval_file="models/nnue/gen1.bin", byoyomi=1000)   # 1手1秒
 move = player.choose(board)      # cshogi.Board → cshogi の指し手（投了は None、入玉宣言は "win"）
 player.last_result.score_cp      # 考えたときの評価値と読み筋（last_result.pv）

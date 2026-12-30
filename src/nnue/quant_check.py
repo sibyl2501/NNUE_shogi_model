@@ -23,8 +23,8 @@ import numpy as np
 from . import constants as C
 from .dataset import RecordSet, to_torch
 from .export import eval_int, load_model, read_bin
-from .match import DEFAULT_ENGINE
 from .records import record_to_sfen
+from .usi_client import DEFAULT_ENGINE
 
 
 def float_eval(model, recs, batch=4096):

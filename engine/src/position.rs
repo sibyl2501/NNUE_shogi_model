@@ -8,7 +8,7 @@
 //! 局面をまるごと複製せずに「指して・戻す」で探索するのは、複製より速いため。
 
 use crate::bona::*;
-use crate::material::*;
+use crate::eval::*;
 use crate::tables::*;
 use crate::types::*;
 use crate::zobrist::ZOBRIST;

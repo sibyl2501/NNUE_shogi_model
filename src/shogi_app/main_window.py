@@ -12,7 +12,7 @@ from . import settings as S
 from .analysis_tab import AnalysisTab
 from .engine_session import EngineSession
 from .macos_fix import unhide_qt_plugins
-from .paths import APP_DIR, ENGINE, ENGINE_DIR, MODELS_DIR, ensure_dirs
+from .settings import APP_DIR, ENGINE, ENGINE_DIR, MODELS_DIR, ensure_dirs
 from .play_tab import PlayTab
 from .train_tab import TrainTab
 

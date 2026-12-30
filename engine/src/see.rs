@@ -6,7 +6,7 @@
 //! - 手の並べ替え：得な駒取りを先に、損な駒取り（タダで取り返される）を後に読む
 //! - 静止探索：損な駒取りは読まない（読みが爆発するのを防ぐ）
 
-use crate::material::*;
+use crate::eval::*;
 use crate::position::Position;
 use crate::tables::*;
 use crate::types::*;

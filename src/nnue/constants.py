@@ -1,7 +1,7 @@
 """エンジン（engine/src/types.rs・bona.rs・nnue.rs）と同じ決まりごと。
 
 ここの数字を変えるときは、必ずエンジン側も同じに変える。
-tests/test_features.py が、エンジンの出す特徴量の番号と一致するかを確かめている。
+tests/test_engine_consistency.py が、エンジンの出す特徴量の番号と一致するかを確かめている。
 """
 
 import numpy as np

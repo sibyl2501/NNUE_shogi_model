@@ -27,9 +27,7 @@ from pathlib import Path
 
 import cshogi
 
-from .usi_client import EngineError, UsiEngine
-
-DEFAULT_ENGINE = str(Path(__file__).resolve().parents[2] / "engine" / "target" / "release" / "shogi-nnue-engine")
+from .usi_client import DEFAULT_ENGINE, EngineError, UsiEngine
 
 
 def elo_from_score(s):

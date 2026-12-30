@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDia
 
 from . import models as M
 from . import settings as S
-from .paths import APP_DIR, DATA_DIR, ENGINE, MODELS_DIR, SRC_DIR
+from .settings import APP_DIR, DATA_DIR, ENGINE, MODELS_DIR, SRC_DIR
 
 
 def open_folder(path):

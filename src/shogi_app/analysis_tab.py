@@ -20,7 +20,7 @@ from . import settings as S
 from .board_view import BoardView
 from .engine_session import EngineSession
 from .notation import black_score, move_to_ja, pv_to_ja
-from .paths import KIFU_DIR
+from .settings import KIFU_DIR
 
 LIMIT = 3000  # グラフの縦の範囲（これを超える値は端に寄せる）
 

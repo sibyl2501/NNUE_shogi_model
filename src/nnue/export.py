@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from . import constants as C
-from .features import halfkp_batch
+from .dataset import halfkp_batch
 
 
 def checksum(data: bytes) -> int:

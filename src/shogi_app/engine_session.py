@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject, Signal
 
 from nnue.usi_client import EngineError, UsiEngine
 
-from .paths import ENGINE
+from .settings import ENGINE
 
 
 class EngineSession(QObject):

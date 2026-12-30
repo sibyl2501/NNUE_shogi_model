@@ -47,7 +47,7 @@ def home(tmp_path, monkeypatch, engine_path):
     shutil.copytree(root / "notebooks", h / "notebooks")
     shutil.copy2(root / "pyproject.toml", h / "pyproject.toml")
     import importlib
-    import shogi_app.paths as P
+    import shogi_app.settings as P
     monkeypatch.setattr(P, "APP_DIR", h)
     monkeypatch.setattr(P, "ENGINE_DIR", h / "engine")
     monkeypatch.setattr(P, "ENGINE", h / "engine" / "target" / "release" / "shogi-nnue-engine")
@@ -57,7 +57,7 @@ def home(tmp_path, monkeypatch, engine_path):
     monkeypatch.setattr(P, "SETTINGS_FILE", h / "settings.json")
     monkeypatch.setattr(P, "LOG_DIR", h / "logs")
     monkeypatch.setattr(P, "SRC_DIR", h / "src")
-    # 各モジュールが from .paths import で持っている名前も差し替える
+    # 各モジュールが from .settings import で持っている名前も差し替える
     import shogi_app.analysis_tab, shogi_app.engine_session, shogi_app.main_window, shogi_app.models, \
         shogi_app.play_tab, shogi_app.settings, shogi_app.train_tab  # noqa: E401
     for mod in (shogi_app.analysis_tab, shogi_app.engine_session, shogi_app.main_window, shogi_app.models,
@@ -156,8 +156,8 @@ def test_gensfen_from_app(app, home):
     g.sp_threads.setValue(2)
     g.start()
     assert wait_until(lambda: g.proc is None, 60)
-    from shogi_app.paths import DATA_DIR
-    import shogi_app.paths as P
+    from shogi_app.settings import DATA_DIR
+    import shogi_app.settings as P
     assert (P.DATA_DIR / "t1" / "g.bin").stat().st_size == 1000 * 104
     assert g.progress.value() == 1000
     _ = DATA_DIR
