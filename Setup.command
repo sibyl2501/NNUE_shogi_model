@@ -2,9 +2,9 @@
 # NNUE 将棋エンジンの準備（最初に 1 回だけ。コードを更新したときももう一度実行してよい）
 #  0. Apple のコマンドラインツール（コンパイラ）があるか確かめる
 #  1. Python の作業用の環境（.venv）を、このフォルダの中に作る
-#  2. 画面の部品（PySide6）・cshogi・numpy を入れる
+#  2. 棋譜の変換に使う cshogi・numpy を入れる
 #  3. Rust がなければ入れてよいか聞く
-#  4. エンジン（Rust）をビルドする
+#  4. エンジン（Rust）をビルドし、アプリ（Swift）をデスクトップに作る
 # 画面に出したものは logs/setup.log にも残る（うまくいかないときはこれを見る）。
 cd "$(dirname "$0")" || exit 1
 mkdir -p logs
@@ -51,8 +51,8 @@ echo "部品を入れています（初回は数分かかります）…"
 ARCH="$(.venv/bin/python3 -c 'import platform; print(platform.machine())')"
 export ARCHFLAGS="-arch $ARCH"
 echo "ビルドする CPU：$ARCH"
-.venv/bin/python3 -m pip install -e ".[app]" || { echo "部品を入れられませんでした"; finish 1; }
-.venv/bin/python3 -c "import cshogi, numpy, PySide6; cshogi.Board()" \
+.venv/bin/python3 -m pip install -e . || { echo "部品を入れられませんでした"; finish 1; }
+.venv/bin/python3 -c "import cshogi, numpy; cshogi.Board()" \
   || { echo "部品を読み込めませんでした"; finish 1; }
 
 # --- 2. Rust ---
@@ -80,6 +80,13 @@ echo "エンジンをビルドしています（初回は 1 分ほど）…"
 
 mkdir -p models/nnue data/nnue kifu
 echo
-echo "準備ができました。ShogiNNUE.app をダブルクリックして起動してください。"
+if [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 27 ] && [ "$(uname -m)" = arm64 ]; then
+  echo "アプリを作っています（1 分ほど）…"
+  sh scripts/bundle.sh || { echo "アプリを作れませんでした"; finish 1; }
+  echo "準備ができました。デスクトップの ShogiNNUE.app をダブルクリックして起動してください。"
+else
+  echo "エンジンの準備ができました。アプリの画面には macOS 27 以降と Apple シリコンが必要です。"
+  echo "前の版の画面なら使えます：.venv/bin/python3 -m pip install -e \".[app]\" の後、.venv/bin/python3 -m shogi_app"
+fi
 echo "（Colab で学習したい場合だけ：.venv/bin/python3 -m pip install -e \".[train]\" で PyTorch も入ります）"
 finish 0
