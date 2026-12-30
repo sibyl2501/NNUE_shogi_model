@@ -10,7 +10,7 @@ torch = pytest.importorskip("torch")
 
 from nnue.export import main as export_main  # noqa: E402
 from nnue.records import open_records, write_records  # noqa: E402
-from nnue.train import main as train_main  # noqa: E402
+from nnue.train import changed_settings, main as train_main  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -44,6 +44,27 @@ def test_train_resume_export(engine_path, data, tmp_path):
     p = subprocess.run([engine_path, "evalsfen", str(binf)], input="startpos\n".replace("startpos", "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"),
                        capture_output=True, text=True, check=True)
     assert abs(int(p.stdout.strip())) < 20000
+
+
+def test_resume_refuses_different_settings(data, tmp_path, capsys):
+    out = tmp_path / "run"
+    common = ["--train", str(data / "train.bin"), "--val", str(data / "val.bin"), "--out", str(out),
+              "--batch-size", "512", "--device", "cpu"]
+    assert train_main(common + ["--epochs", "1"]) == 0
+    before = (out / "checkpoint.pt").read_bytes()
+    assert train_main(common + ["--epochs", "2", "--ft-lr-scale", "0.1"]) == 1
+    assert "ft_lr_scale: 1.0 → 0.1" in capsys.readouterr().err
+    assert (out / "checkpoint.pt").read_bytes() == before
+    # 最初からやり直すなら、設定を変えてよい
+    assert train_main(common + ["--epochs", "1", "--ft-lr-scale", "0.1", "--restart"]) == 0
+
+
+def test_changed_settings_ignores_moved_folder():
+    old = {"train": ["/content/work/data/v1/train.bin"], "val": "/content/work/data/v1/val.bin", "lam": 0.0}
+    now = {"train": ["/tmp/v1/train.bin"], "val": "/tmp/v1/val.bin", "lam": 0.0}
+    assert changed_settings(old, now) == []
+    assert changed_settings(old, {**now, "train": ["/tmp/v2/train.bin"], "lam": 0.7}) == [
+        "train: ['/content/work/data/v1/train.bin'] → ['/tmp/v2/train.bin']", "lam: 0.0 → 0.7"]
 
 
 def test_stop_file_saves_and_exits(data, tmp_path):

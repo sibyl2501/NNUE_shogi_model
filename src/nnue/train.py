@@ -3,7 +3,8 @@
     python -m nnue.train --train data/nnue/kifu1/train.bin --val data/nnue/kifu1/val.bin --out runs/gen1
 
 - 途中状態（モデル・最適化の状態・何周目の何バッチ目か）を一定の間隔で <out>/checkpoint.pt に保存する。
-  同じコマンドをもう一度実行すると続きから再開する（Colab の 12 時間制限・切断への対策、N-08）
+  同じコマンドをもう一度実行すると続きから再開する（Colab の 12 時間制限・切断への対策、N-08）。
+  学習の結果に関わる設定が前と違うときは、記録と中身が食い違わないように再開を断る（--epochs などは変えてよい）
 - <out>/STOP というファイルを作ると、途中状態を保存して止まる（停止ファイル）
 - 確認用の誤差がいちばん小さかった回を <out>/best.pt に残す（最後の回ではない）
 - 各回の誤差を <out>/log.csv に書く
@@ -44,6 +45,27 @@ def atomic_save(obj, path):
     tmp = path.with_name(path.name + ".tmp")
     torch.save(obj, tmp)
     os.replace(tmp, path)
+
+
+# 再開するときに前と同じでなければならない設定。学習率や ft_lr_scale は、保存した最適化の状態が使われて
+# 新しい値が反映されない。データや lambda を変えると、確認用の誤差を前の回と比べられなくなる。
+RESUME_KEYS = ("train", "val", "val_size", "batch_size", "epoch_size", "lr", "min_lr", "lr_patience", "lam",
+               "no_factorize", "ft_lr_scale", "ft_weight_decay", "seed")
+
+
+def changed_settings(saved, now):
+    """再開のときに、前の設定と違うものを「名前: 前の値 → 今の値」の一覧で返す。"""
+    def norm(k, v):
+        if k in ("train", "val"):
+            # Colab と Mac でフォルダの場所が変わってもよいように、「データの名前/ファイル名」だけで比べる
+            return ["/".join(Path(p).parts[-2:]) for p in ([v] if isinstance(v, str) else v)]
+        return v
+
+    out = []
+    for k in RESUME_KEYS:
+        if k in saved and norm(k, saved[k]) != norm(k, now[k]):
+            out.append(f"{k}: {saved[k]} → {now[k]}")
+    return out
 
 
 @torch.no_grad()
@@ -134,6 +156,11 @@ def main(argv=None):
     ckpt_path = out / "checkpoint.pt"
     if ckpt_path.exists() and not args.restart:
         ck = torch.load(ckpt_path, map_location=device, weights_only=False)
+        changed = changed_settings(ck["state"].get("args", {}), vars(args))
+        if changed:
+            print(f"{ckpt_path} を作ったときと設定が違うので、再開しません（{'、'.join(changed)}）。\n"
+                  "前と同じ設定にするか、--out を別の名前にするか、--restart で最初からやり直してください", file=sys.stderr)
+            return 1
         model.load_state_dict(ck["model"])
         opt.load_state_dict(ck["optimizer"])
         state.update(ck["state"])

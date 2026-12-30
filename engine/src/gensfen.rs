@@ -6,7 +6,8 @@
 //! - 各局面で決めた深さ（または局面数）まで読み、その手を指す
 //! - 評価値が ±eval_limit を超えたら、勝敗はほぼ決まっているとして打ち切り、優勢な側の勝ちにする
 //! - 1局終わるたびにまとめて書き、進み具合を `<out>.progress.json` に保存する。
-//!   止めても（`<out>.stop` を作る・強制終了する）、同じコマンドで続きから再開できる
+//!   止めても（`<out>.stop` を作る・強制終了する）、同じコマンドで続きから再開できる。
+//!   データの中身に関わる設定が前と違うときは、混ざらないように再開を断る（局面数とスレッド数は変えてよい）
 //!
 //! 1局ごとに「対局番号から作った乱数の種」と「空の置換表」で始めるので、
 //! 同じ対局番号の対局は、何スレッドで動かしても同じ内容になる。
@@ -20,7 +21,7 @@ use std::time::Instant;
 
 use crate::eval::Evaluator;
 use crate::movegen::GenType;
-use crate::nnue::Network;
+use crate::nnue::{crc32, Network};
 use crate::position::{Position, Repetition};
 use crate::record::{Record, RECORD_SIZE};
 use crate::rng::Rng;
@@ -122,34 +123,79 @@ struct Progress {
     next_game: u64,
 }
 
-fn read_progress(path: &Path) -> Option<Progress> {
-    let s = fs::read_to_string(path).ok()?;
-    let get = |k: &str| -> Option<u64> {
-        let i = s.find(&format!("\"{}\"", k))?;
-        let rest = &s[i + k.len() + 2..];
-        let rest = rest.trim_start().strip_prefix(':')?.trim_start();
-        let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
-        rest[..end].parse().ok()
-    };
+/// 進み具合ファイルから、名前 k の値（数字か文字列）を取り出す。
+fn json_value<'a>(s: &'a str, k: &str) -> Option<&'a str> {
+    let i = s.find(&format!("\"{}\":", k))?;
+    let rest = s[i + k.len() + 3..].trim_start();
+    match rest.strip_prefix('"') {
+        Some(r) => r.find('"').map(|end| &r[..end]),
+        None => Some(&rest[..rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len())]),
+    }
+}
+
+fn read_progress(s: &str) -> Option<Progress> {
+    let get = |k: &str| json_value(s, k)?.parse().ok();
     Some(Progress { records: get("records")?, games: get("games")?, next_game: get("next_game")? })
 }
 
+/// データの中身を決める設定（名前と値）。進み具合ファイルに書き、再開するときに照合する。
+/// 評価関数と開始局面は、置き場所が変わっても同じものと分かるように、中身のチェックサムで見分ける。
+fn data_settings(cfg: &GenConfig, eval_crc: u32, book_crc: u32) -> Vec<(&'static str, u64)> {
+    vec![
+        ("seed", cfg.seed),
+        ("depth", cfg.depth as u64),
+        ("nodes", cfg.nodes.unwrap_or(0)),
+        ("random_moves", cfg.random_moves as u64),
+        ("eval_limit", cfg.eval_limit as u64),
+        ("max_ply", cfg.max_ply as u64),
+        ("hash_mb", cfg.hash_mb as u64),
+        ("eval_crc", eval_crc as u64),
+        ("book_crc", book_crc as u64),
+    ]
+}
+
+/// 前に作ったときと違う設定を「名前: 前の値 → 今の値」の形で返す。
+fn changed_settings(saved: &str, cfg: &GenConfig, settings: &[(&'static str, u64)]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (k, now) in settings {
+        // 古い進み具合ファイルにない項目は比べようがないので飛ばす
+        if let Some(old) = json_value(saved, k) {
+            if old != now.to_string() {
+                out.push(format!("{}: {} → {}", k, old, now));
+            }
+        }
+    }
+    if json_value(saved, "eval_crc").is_none() {
+        // 古い進み具合ファイルにはチェックサムがないので、ファイル名で比べる
+        let name = |p: &str| p.rsplit('/').next().unwrap_or("").to_string();
+        let old = name(json_value(saved, "eval").unwrap_or(""));
+        let now = name(&eval_label(cfg));
+        if old != now {
+            out.push(format!("eval: '{}' → '{}'", old, now));
+        }
+    }
+    out
+}
+
+fn eval_label(cfg: &GenConfig) -> String {
+    cfg.eval.clone().unwrap_or_default().replace('\\', "/").replace('"', "'")
+}
+
 /// 仮ファイルに書いてから名前を変える（途中で止まっても壊れたファイルが残らない、N-08）
-fn write_progress(path: &Path, p: &Progress, cfg: &GenConfig) -> std::io::Result<()> {
+fn write_progress(path: &Path, p: &Progress, cfg: &GenConfig, settings: &[(&'static str, u64)]) -> std::io::Result<()> {
     let tmp = PathBuf::from(format!("{}.tmp", path.display()));
-    let s = format!(
-        "{{\n  \"format\": \"shogi-nnue-records-v1\",\n  \"record_size\": {},\n  \"records\": {},\n  \"games\": {},\n  \"next_game\": {},\n  \"seed\": {},\n  \"depth\": {},\n  \"nodes\": {},\n  \"eval\": \"{}\",\n  \"random_moves\": {},\n  \"eval_limit\": {}\n}}\n",
+    let mut s = format!(
+        "{{\n  \"format\": \"shogi-nnue-records-v1\",\n  \"record_size\": {},\n  \"records\": {},\n  \"games\": {},\n  \"next_game\": {},\n  \"eval\": \"{}\"",
         RECORD_SIZE,
         p.records,
         p.games,
         p.next_game,
-        cfg.seed,
-        cfg.depth,
-        cfg.nodes.unwrap_or(0),
-        cfg.eval.clone().unwrap_or_default().replace('\\', "/").replace('"', "'"),
-        cfg.random_moves,
-        cfg.eval_limit
+        eval_label(cfg)
     );
+    for (k, v) in settings {
+        s.push_str(&format!(",\n  \"{}\": {}", k, v));
+    }
+    s.push_str("\n}\n");
     {
         let mut f = File::create(&tmp)?;
         f.write_all(s.as_bytes())?;
@@ -265,12 +311,27 @@ pub fn run(cfg: &GenConfig) -> Result<(), String> {
         None => Vec::new(),
     };
 
+    let book_crc = match &cfg.book {
+        Some(p) => crc32(&fs::read(p).map_err(|e| format!("開始局面ファイル {} を読めません: {}", p, e))?),
+        None => 0,
+    };
+    let settings = data_settings(cfg, net.as_ref().map_or(0, |n| n.checksum), book_crc);
+
     // 再開：進み具合ファイルを読み、局面ファイルをそこまでに切り詰める（書きかけの対局を捨てる）
     let ppath = progress_path(&cfg.out);
     let mut progress = Progress::default();
     if cfg.out.exists() {
-        match read_progress(&ppath) {
+        let saved = fs::read_to_string(&ppath).unwrap_or_default();
+        match read_progress(&saved) {
             Some(p) => {
+                let changed = changed_settings(&saved, cfg, &settings);
+                if !changed.is_empty() {
+                    return Err(format!(
+                        "{} を作ったときと設定が違うので、再開しません（{}）。前と同じ設定にするか、別の名前で始めてください",
+                        cfg.out.display(),
+                        changed.join("、")
+                    ));
+                }
                 progress = p;
                 let f = OpenOptions::new().write(true).open(&cfg.out).map_err(|e| e.to_string())?;
                 f.set_len(p.records * RECORD_SIZE as u64).map_err(|e| e.to_string())?;
@@ -310,6 +371,7 @@ pub fn run(cfg: &GenConfig) -> Result<(), String> {
         let shared = shared.clone();
         let next_game = next_game.clone();
         let done = done.clone();
+        let settings = settings.clone();
         let h = std::thread::Builder::new()
             .stack_size(crate::usi::SEARCH_STACK_SIZE)
             .spawn(move || -> Result<(), String> {
@@ -335,7 +397,7 @@ pub fn run(cfg: &GenConfig) -> Result<(), String> {
                     prog.records += take as u64;
                     prog.games += 1;
                     prog.next_game = prog.next_game.max(idx + 1);
-                    write_progress(&progress_path(&cfg.out), prog, &cfg).map_err(|e| e.to_string())?;
+                    write_progress(&progress_path(&cfg.out), prog, &cfg, &settings).map_err(|e| e.to_string())?;
                     if prog.games % 10 == 0 || prog.records >= cfg.count {
                         let secs = start.elapsed().as_secs_f64().max(1e-3);
                         eprintln!(

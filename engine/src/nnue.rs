@@ -62,6 +62,8 @@ pub struct Network {
     pub out_weight: Vec<i32>,
     /// 学習データの識別子など（ファイルの先頭に書いてある説明）
     pub description: String,
+    /// ファイルのチェックサム（同じ評価関数かを見分けるのに使う）
+    pub checksum: u32,
 }
 
 /// CRC-32（zlib と同じ多項式 0xEDB88320）。ファイルが途中で切れたり壊れたりしていないかの確認に使う。
@@ -185,7 +187,7 @@ impl Network {
         let l2_weight = r.i8s(L2_OUT * L1_OUT)?;
         let out_bias = r.i32()?;
         let out_weight = r.i32s(L2_OUT)?;
-        Ok(Network { ft_bias, ft_weight, l1_bias, l1_weight, l2_bias, l2_weight, out_bias, out_weight, description })
+        Ok(Network { ft_bias, ft_weight, l1_bias, l1_weight, l2_bias, l2_weight, out_bias, out_weight, description, checksum: stored })
     }
 
     /// ファイルに書く（テストと、ランダムな重みでの確認用。本番は Python の export.py が書く）。
@@ -230,6 +232,7 @@ impl Network {
             out_bias: r(-5000, 5000),
             out_weight: (0..L2_OUT).map(|_| r(-3000, 3000)).collect(),
             description: format!("random seed={}", seed),
+            checksum: 0,
         }
     }
 
