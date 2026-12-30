@@ -7,7 +7,7 @@
   学習の結果に関わる設定が前と違うときは、記録と中身が食い違わないように再開を断る（--epochs などは変えてよい）
 - <out>/STOP というファイルを作ると、途中状態を保存して止まる（停止ファイル）
 - 確認用の誤差がいちばん小さかった回を <out>/best.pt に残す（最後の回ではない）
-- 各回の誤差を <out>/log.csv に書く
+- 各回の誤差を <out>/log.csv に、使った設定を <out>/config.json に書く（あとで学習どうしを比べられるように）
 - 誤差は、予想した勝率と正解のクロスエントロピー
 """
 
@@ -47,10 +47,16 @@ def atomic_save(obj, path):
     os.replace(tmp, path)
 
 
+def write_json(path, obj):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
 # 再開するときに前と同じでなければならない設定。学習率や ft_lr_scale は、保存した最適化の状態が使われて
 # 新しい値が反映されない。データや lambda を変えると、確認用の誤差を前の回と比べられなくなる。
 RESUME_KEYS = ("train", "val", "val_size", "batch_size", "epoch_size", "lr", "min_lr", "lr_patience", "lam",
-               "no_factorize", "ft_lr_scale", "ft_weight_decay", "seed")
+               "no_factorize", "ft_lr_scale", "ft_weight_decay", "seed", "skip_captures")
 
 
 def changed_settings(saved, now):
@@ -61,6 +67,7 @@ def changed_settings(saved, now):
             return ["/".join(Path(p).parts[-2:]) for p in ([v] if isinstance(v, str) else v)]
         return v
 
+    saved = {"skip_captures": False, **saved}  # この設定がなかった頃の途中状態は「除かない」で学習している
     out = []
     for k in RESUME_KEYS:
         if k in saved and norm(k, saved[k]) != norm(k, now[k]):
@@ -107,6 +114,8 @@ def main(argv=None):
     ap.add_argument("--lambda", dest="lam", type=float, default=0.0,
                     help="評価値をどれだけ信用するか（段階2は 0、段階3は 0.7 前後から）")
     ap.add_argument("--val-size", type=int, default=200000, help="確認に使う局面数の上限")
+    ap.add_argument("--skip-captures", action="store_true",
+                    help="直前の手か最善手が駒取りの局面を使わない（自己対局のデータ用。棋譜は変換のときに除いてある）")
     ap.add_argument("--no-factorize", action="store_true", help="factorizer（駒だけの重み）を使わない")
     ap.add_argument("--ft-lr-scale", type=float, default=1.0,
                     help="玉の位置ごとの重みの学習率の倍率。データが少ないときに小さくすると覚えすぎを防げる（0 で固定）")
@@ -127,8 +136,8 @@ def main(argv=None):
     device = pick_device(args.device)
     torch.manual_seed(args.seed)
 
-    train = RecordSet(args.train)
-    val = RecordSet([args.val], limit=args.val_size)
+    train = RecordSet(args.train, skip_captures=args.skip_captures)
+    val = RecordSet([args.val], skip_captures=args.skip_captures, limit=args.val_size)
     print(f"学習用 {len(train):,} 局面 / 確認用 {len(val):,} 局面 / 装置 {device}"
           + (f"（{torch.cuda.get_device_name(0)}）" if device.type == "cuda" else ""), flush=True)
     if len(train) == 0 or len(val) == 0:
@@ -171,6 +180,9 @@ def main(argv=None):
         atomic_save({"model": model.state_dict(), "optimizer": opt.state_dict(), "state": state}, ckpt_path)
 
     data_id = args.data_id or ",".join(Path(p).name for p in args.train)
+    config = {"data_id": data_id, "train_positions": len(train), "val_positions": len(val),
+              "device": str(device), "torch": torch.__version__, "args": vars(args)}
+    write_json(out / "config.json", config)
     log_path = out / "log.csv"
     if not log_path.exists():
         with open(log_path, "w", newline="") as f:
@@ -243,8 +255,8 @@ def main(argv=None):
         last_save = time.time()
 
     summary = {"best_val_loss": state["best_val"], "epochs": state["epoch"], "seconds": round(state["elapsed"], 1),
-               "material_sign_accuracy": state.get("material_sign_accuracy"), "history": state["history"]}
-    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+               "material_sign_accuracy": state.get("material_sign_accuracy"), "config": config, "history": state["history"]}
+    write_json(out / "summary.json", summary)
     print(f"終わりました。最良のモデル：{out / 'best.pt'}（確認用の誤差 {state['best_val']:.5f}）")
     return 0
 

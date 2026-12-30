@@ -3,13 +3,16 @@
 import csv
 import json
 import random
+import tempfile
 
 import cshogi
 import numpy as np
 from cshogi import KIF
 
 from nnue.convert import main as convert_main
-from nnue.records import FLAG_IN_CHECK, open_records
+from nnue.dataset import RecordSet, targets
+from nnue.records import (FLAG_BEST_CAPTURE, FLAG_HAS_SCORE, FLAG_IN_CHECK, FLAG_LAST_CAPTURE, FLAG_MEAN_RESULT,
+                          RECORD_DTYPE, open_records, write_records)
 
 
 def random_game(seed, n=80):
@@ -96,6 +99,37 @@ def test_convert_result_signs(tmp_path):
     assert len(r) > 0
     assert (r["result"][r["stm"] == 0] == -1).all()
     assert (r["result"][r["stm"] == 1] == 1).all()
+
+
+def test_duplicate_positions_get_mean_result(tmp_path):
+    # 同じ手順の 3 局（先手の 1 勝 2 敗）と、別の 1 局。確認用に入った対局の勝敗は混ぜない
+    kifu = tmp_path / "k"
+    kifu.mkdir()
+    same, other = random_game(7, 61), random_game(8, 60)
+    write_csa(kifu / "a.csa", same[:60], "%TORYO")  # 60 手で先手番の投了 → 後手の勝ち
+    write_csa(kifu / "b.csa", same[:61], "%TORYO")  # 61 手で後手番の投了 → 先手の勝ち
+    write_csa(kifu / "c.csa", same[:60], "%TORYO")
+    write_csa(kifu / "d.csa", other, "%TORYO")
+    out = tmp_path / "o"
+    convert_main(["--input", str(kifu), "--out", str(out), "--workers", "1", "--val-ratio", "0", "--test-ratio", "0"])
+    r = open_records(out / "train.bin")
+    s = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    avg = (r["flags"] & FLAG_MEAN_RESULT) != 0
+    assert 0 < avg.sum() == s["averaged_positions"]["train"] < len(r)
+    sign = np.where(r["stm"] == 0, 1, -1)
+    assert np.allclose(targets(r, 0.0)[avg], np.where(sign[avg] == 1, 1 / 3, 2 / 3), atol=1e-4)
+    assert (r["result"][avg] == -sign[avg]).all()
+    assert np.allclose(targets(r, 0.7), targets(r, 0.0))  # 平均を探索の評価値と取り違えない
+    assert set(targets(r, 0.0)[~avg]) <= {0.0, 1.0}
+
+
+def test_skip_captures():
+    recs = np.zeros(4, dtype=RECORD_DTYPE)
+    recs["flags"] = [FLAG_HAS_SCORE, FLAG_HAS_SCORE | FLAG_LAST_CAPTURE, FLAG_HAS_SCORE | FLAG_BEST_CAPTURE, FLAG_IN_CHECK]
+    with tempfile.TemporaryDirectory() as d:
+        write_records(f"{d}/x.bin", recs)
+        assert RecordSet([f"{d}/x.bin"]).index.tolist() == [0, 1, 2]
+        assert RecordSet([f"{d}/x.bin"], skip_captures=True).index.tolist() == [0]
 
 
 def test_convert_is_reproducible(tmp_path):

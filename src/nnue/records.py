@@ -8,7 +8,8 @@ SQLite では数千万局面を速く読めない（設計案の学習の手順 
      81    14    持ち駒 [先手, 後手] × [歩 香 桂 銀 金 角 飛]
      95     1    手番（0 = 先手、1 = 後手）
      96     2    手数
-     98     2    探索の評価値（手番側から見た値。flags の bit0 が 0 なら使わない）
+     98     2    探索の評価値（手番側から見た値。flags の bit0 が 0 なら使わない）。
+                 bit4 が 1 なら、代わりに「同じ局面が出た対局の勝敗の平均 × MEAN_RESULT_SCALE」
     100     2    指した手／最善手（エンジンの 16 ビットの形）
     102     1    勝敗（手番側から見て 勝ち=1 引き分け=0 負け=-1）
     103     1    flags（下の FLAG_*）
@@ -36,7 +37,9 @@ assert RECORD_DTYPE.itemsize == 104
 FLAG_HAS_SCORE = 1
 FLAG_IN_CHECK = 2
 FLAG_LAST_CAPTURE = 4
-FLAG_BEST_CAPTURE = 8
+FLAG_BEST_CAPTURE = 8     # 自己対局のデータだけに付く
+FLAG_MEAN_RESULT = 16     # 棋譜の変換だけで付く（棋譜には評価値がないので、その欄を使う）
+MEAN_RESULT_SCALE = 10000
 
 
 def open_records(path, in_memory=None, max_memory_bytes=4 << 30):

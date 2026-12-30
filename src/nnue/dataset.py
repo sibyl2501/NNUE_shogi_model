@@ -22,7 +22,8 @@ import threading
 import numpy as np
 
 from . import constants as C
-from .records import FLAG_HAS_SCORE, FLAG_IN_CHECK, FLAG_LAST_CAPTURE, open_records
+from .records import (FLAG_BEST_CAPTURE, FLAG_HAS_SCORE, FLAG_IN_CHECK, FLAG_LAST_CAPTURE, FLAG_MEAN_RESULT,
+                      MEAN_RESULT_SCALE, open_records)
 
 # 駒の点数（エンジンの eval.rs と同じ）。「駒の点数での形勢判断」と比べるために使う
 PIECE_VALUE = np.array([0, 90, 315, 405, 495, 855, 990, 540, 0, 540, 540, 540, 540, 945, 1395, 0], dtype=np.int64)
@@ -40,13 +41,16 @@ def material_eval(recs):
 
 def targets(recs, lam):
     """正解（手番側の勝ちやすさ 0〜1）。
-    段階2：勝ち=1、負け=0、引き分け=0.5（λ=0）
+    段階2：勝ち=1、負け=0、引き分け=0.5（λ=0）。同じ局面が何局かに出ていれば、その平均
     段階3：λ × 勝率(探索の評価値) ＋ (1−λ) × 勝敗（評価値がある局面だけ）"""
-    wdl = (np.asarray(recs["result"]).astype(np.float32) + 1.0) / 2.0
+    flags = np.asarray(recs["flags"])
+    score = np.asarray(recs["score"]).astype(np.float32)
+    result = np.where((flags & FLAG_MEAN_RESULT) != 0, score / MEAN_RESULT_SCALE, np.asarray(recs["result"]))
+    wdl = (result.astype(np.float32) + 1.0) / 2.0
     if lam <= 0:
         return wdl
-    has = (np.asarray(recs["flags"]) & FLAG_HAS_SCORE) != 0
-    wr = 1.0 / (1.0 + np.exp(-np.asarray(recs["score"]).astype(np.float32) / C.EVAL_SCALE))
+    has = (flags & FLAG_HAS_SCORE) != 0
+    wr = 1.0 / (1.0 + np.exp(-score / C.EVAL_SCALE))
     return np.where(has, lam * wr + (1.0 - lam) * wdl, wdl).astype(np.float32)
 
 
@@ -108,7 +112,7 @@ def perspective_features(record, perspective):
 class RecordSet:
     """局面ファイル（複数可）と、使う局面の番号。"""
 
-    def __init__(self, paths, skip_in_check=True, skip_last_capture=False, min_ply=0, limit=None):
+    def __init__(self, paths, skip_in_check=True, skip_captures=False, min_ply=0, limit=None):
         if isinstance(paths, (str, bytes)) or not hasattr(paths, "__iter__"):
             paths = [paths]
         parts = [open_records(p) for p in paths]
@@ -116,8 +120,9 @@ class RecordSet:
         mask = np.ones(len(self.recs), dtype=bool)
         if skip_in_check:
             mask &= (np.asarray(self.recs["flags"]) & FLAG_IN_CHECK) == 0
-        if skip_last_capture:
-            mask &= (np.asarray(self.recs["flags"]) & FLAG_LAST_CAPTURE) == 0
+        if skip_captures:
+            # 駒の取り合いの途中は、駒の損得が落ち着いておらず、静的な評価の正解にしにくい
+            mask &= (np.asarray(self.recs["flags"]) & (FLAG_LAST_CAPTURE | FLAG_BEST_CAPTURE)) == 0
         if min_ply:
             mask &= np.asarray(self.recs["ply"]) > min_ply
         self.index = np.nonzero(mask)[0]

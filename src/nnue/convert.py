@@ -12,7 +12,8 @@
 - 序盤の 16 手目までは除く（勝敗との関係が薄い）
 - 王手がかかっている局面は除く（評価が落ち着かない）
 - 駒の取り合いの途中（直前に駒を取られ、その升で取り返せる局面）は除く
-- 同じ局面は 1 回だけ（序盤の定跡の局面ばかり増えるのを防ぐ）
+- 同じ局面は 1 回だけ（序盤の定跡の局面ばかり増えるのを防ぐ）。勝敗は、その局面が出た対局の平均にする。
+  1 局だけの勝敗より、その局面の勝ちやすさに近いため
 
 分け方（手順 3）
 - 対局単位で 学習用 90% ／ 確認用 5% ／ テスト用 5% に分ける。
@@ -162,6 +163,27 @@ def process_file(args):
     return out
 
 
+def average_results(path, written, all_keys, all_results):
+    """2 局以上に出た局面の勝敗を、平均に書き換える。書き換えた局面の数を返す。
+
+    written は書き出した局面のハッシュ（ファイルの並び順）、all_* は重複も含むすべての局面のハッシュと勝敗。"""
+    if len(written) == 0:
+        return 0
+    uniq, inv, counts = np.unique(all_keys, return_inverse=True, return_counts=True)
+    means = np.bincount(inv, weights=all_results) / counts
+    pos = np.searchsorted(uniq, written)
+    rows = np.nonzero(counts[pos] > 1)[0]
+    if len(rows) == 0:
+        return 0
+    mean = means[pos[rows]]
+    recs = np.memmap(path, dtype=R.RECORD_DTYPE, mode="r+")
+    recs["score"][rows] = np.rint(mean * R.MEAN_RESULT_SCALE).astype(np.int16)
+    recs["result"][rows] = np.sign(mean).astype(np.int8)
+    recs["flags"][rows] |= R.FLAG_MEAN_RESULT
+    recs.flush()
+    return len(rows)
+
+
 def find_kifu(inputs):
     files = []
     for inp in inputs:
@@ -197,9 +219,12 @@ def main(argv=None):
 
     writers = {s: R.RecordWriter(out_dir / f"{s}.bin") for s in ("train", "val", "test")}
     seen = set()
+    # 勝敗の平均を出すための控え（分け方ごとに、すべての局面と書き出した局面）。
+    # 学習用と確認用の対局の勝敗が混ざらないよう、分け方ごとに平均する
+    all_keys, all_results, written = ({s: [] for s in writers} for _ in range(3))
     summary = {"files": len(files), "games_used": {"train": 0, "val": 0, "test": 0}, "games_excluded": 0,
                "exclude_reasons": {}, "positions": {"train": 0, "val": 0, "test": 0},
-               "skipped_positions": {"opening": 0, "check": 0, "exchange": 0, "duplicate": 0},
+               "skipped_positions": {"opening": 0, "check": 0, "exchange": 0, "duplicate": 0}, "averaged_positions": {"train": 0, "val": 0, "test": 0},
                "min_ply": args.min_ply, "draws": args.draws, "results": {"black_win": 0, "draw": 0, "white_win": 0}}
     t0 = time.time()
     tasks = [(str(f), args.draws, args.min_ply, args.val_ratio, args.test_ratio) for f in files]
@@ -226,6 +251,10 @@ def main(argv=None):
                     summary["exclude_reasons"][why.split("（")[0]] = summary["exclude_reasons"].get(why.split("（")[0], 0) + 1
                     continue
                 if not args.no_dedup and len(arr):
+                    # 1 局の中で同じ局面に戻ったときは、1 回と数える
+                    first = np.unique(keys, return_index=True)[1]
+                    all_keys[split].append(keys[first])
+                    all_results[split].append(arr["result"][first])
                     keep = np.ones(len(arr), dtype=bool)
                     for i, k in enumerate(keys.tolist()):
                         if k in seen:
@@ -234,6 +263,7 @@ def main(argv=None):
                             seen.add(k)
                     summary["skipped_positions"]["duplicate"] += int((~keep).sum())
                     arr = arr[keep]
+                    written[split].append(keys[keep])
                 writers[split].add_many(arr)
                 summary["games_used"][split] += 1
                 summary["positions"][split] += len(arr)
@@ -244,6 +274,11 @@ def main(argv=None):
             pool.shutdown()
     for w in writers.values():
         w.close()
+    del seen  # 大きいので、平均の計算の前に手放す
+    for s, w in writers.items():
+        if written[s]:
+            summary["averaged_positions"][s] = average_results(
+                w.path, np.concatenate(written.pop(s)), np.concatenate(all_keys.pop(s)), np.concatenate(all_results.pop(s)))
     summary["seconds"] = round(time.time() - t0, 1)
     tmp = out_dir / "summary.json.tmp"
     tmp.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")

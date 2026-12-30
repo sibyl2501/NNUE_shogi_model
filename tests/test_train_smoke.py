@@ -1,6 +1,7 @@
 """学習の通し確認（小さなデータ・CPU）：学習→途中から再開→最良のモデル→書き出し→エンジンで読む。"""
 
 import csv
+import json
 import subprocess
 
 import numpy as np
@@ -33,6 +34,9 @@ def test_train_resume_export(engine_path, data, tmp_path):
     # 同じコマンドで回数を増やすと、続きから 2 周目だけ行う
     assert train_main(common + ["--epochs", "2"]) == 0
     rows = list(csv.DictReader(open(out / "log.csv")))
+    config = json.loads((out / "config.json").read_text(encoding="utf-8"))
+    assert config["train_positions"] > 0 and config["args"]["batch_size"] == 512
+    assert json.loads((out / "summary.json").read_text(encoding="utf-8"))["config"] == config
     assert [r["epoch"] for r in rows] == ["1", "2"]
     ck = torch.load(out / "checkpoint.pt", weights_only=False)
     assert ck["state"]["epoch"] == 2
@@ -61,8 +65,10 @@ def test_resume_refuses_different_settings(data, tmp_path, capsys):
 
 def test_changed_settings_ignores_moved_folder():
     old = {"train": ["/content/work/data/v1/train.bin"], "val": "/content/work/data/v1/val.bin", "lam": 0.0}
-    now = {"train": ["/tmp/v1/train.bin"], "val": "/tmp/v1/val.bin", "lam": 0.0}
+    now = {"train": ["/tmp/v1/train.bin"], "val": "/tmp/v1/val.bin", "lam": 0.0, "skip_captures": False}
     assert changed_settings(old, now) == []
+    # 前の版の途中状態には skip_captures がない（除かずに学習している）
+    assert changed_settings(old, {**now, "skip_captures": True}) == ["skip_captures: False → True"]
     assert changed_settings(old, {**now, "train": ["/tmp/v2/train.bin"], "lam": 0.7}) == [
         "train: ['/content/work/data/v1/train.bin'] → ['/tmp/v2/train.bin']", "lam: 0.0 → 0.7"]
 
