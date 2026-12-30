@@ -21,3 +21,5 @@ settings.json
 settings.json.tmp
 logs/
 kifu/
+# macOS
+.DS_Store
