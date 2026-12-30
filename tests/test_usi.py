@@ -45,6 +45,18 @@ def test_respects_byoyomi(engine_path):
     assert worst <= 1050, worst
 
 
+def test_uses_all_of_byoyomi(engine_path):
+    # 使わなければ消える時間（秒読み・movetime）は、最後まで読みに使う。秒読みは通信の余裕 100 ミリ秒を引く
+    positions = ["startpos", "sfen ln1g3nl/1r1sk1gb1/p1ppppspp/1p4p2/7P1/2P6/PPSPPPP1P/1B3S1R1/LN1GKG1NL b - 15",
+                 "sfen lnsg1g1nl/1r3k1b1/pppp1pppp/4s4/9/2P1P4/PP1P1PPPP/1BK2S1R1/LNSG1G1NL b - 9"]
+    with UsiEngine(engine_path, {"USI_Hash": 16}) as e:
+        for pos in positions:
+            for kw, usable in (({"byoyomi": 500}, 400), ({"movetime": 400}, 400)):
+                e.new_game()
+                r = e.go(pos, **kw)
+                assert usable - 10 <= r.elapsed_ms <= usable + 150, (pos, kw, r.elapsed_ms)
+
+
 def test_node_limit_is_deterministic(engine_path):
     res = []
     for _ in range(2):

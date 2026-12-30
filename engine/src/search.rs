@@ -236,8 +236,8 @@ impl Searcher {
             if best.abs() >= VALUE_MATE_IN_MAX_PLY && depth >= 2 * (VALUE_MATE - best.abs()) + 2 && limits.depth.is_none() && !limits.infinite {
                 break;
             }
-            // 次の段を読み切れそうにないなら始めない
-            if self.use_time && self.elapsed_ms() as f64 > self.opt_time as f64 * 0.55 {
+            // 目安の時間を過ぎていたら、次の段を始めない（目安の決め方は timeman.rs）
+            if self.use_time && self.elapsed_ms() > self.opt_time {
                 break;
             }
         }
